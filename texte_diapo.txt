@@ -133,6 +133,10 @@ CAH = des fusions successives
 	- distance euclidienne : cohérente avec K-means
 	- coupure de l'arbre à 3 groupes
 
+Pourquoi pas DBSCAN ni GMM
+	- DBSCAN non car on a un gros nuage de points, cela aurait été plus pertinent si on avais des petits groupes écartés des autres
+	- GMM non car trop de paramètres pour le peu de données qu'on a
+
 Résultat : les 3 mêmes profils (K-means / CAH)
 	- épicerie / commerce : 34 / 28
 	- frais / restauration : 53 / 58
