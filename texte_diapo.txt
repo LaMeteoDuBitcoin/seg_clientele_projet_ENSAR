@@ -1,0 +1,233 @@
+Diapo 1 : Préparer les données
+
+Les données
+	- données propres : 120 clients, 6 catégories, ni valeur manquante ni doublon
+	- 2 problèmes pour la suite : montants très asymétriques et échelles très différentes
+	--> pas directement comparables
+
+Notre préparation
+	- log = réduire l'importance des gros clients
+		- exemple des surgelés : très forte asymétrie à droite (8), quelques gros clients écrasent les autres
+		- après le log : asymétrie proche de 0
+	- standardisation = équilibrer le poids des catégories, car on cherche des habitudes d'achat
+		- brut : frais 40,6 %, épicerie fine 1,7 %
+		- log seul : ne suffit pas, l'entretien monte à 28,2 %
+		- log + standardisation : 16,7 % pour chaque catégorie
+
+Pourquoi cette préparation
+	- les méthodes utilisées après se basent sur des distances
+	- log --> évite que les gros clients dominent
+	- standardisation --> évite qu'une ou deux catégories dominent
+
+Tableau de corrélation = quelles catégories sont achetées ensemble
+	- Spearman : compare des rangs, donc les valeurs extrêmes pèsent peu
+	- bloc 1, très lié : épicerie, laitier, entretien (0,75 à 0,85)
+	- bloc 2, lien plus faible : frais, surgelés, épicerie fine (0,32 à 0,36)
+	--> deux types d'habitudes d'achat se dessinent déjà
+
+Transition
+	--> les données sont comparables, on peut chercher quels clients se ressemblent
+
+-------------------------------------------------------------------------------------------------------------
+Diapo 2 : Trois clients, trois mesures de ressemblance
+
+Objectif
+	- trouver les 5 clients les plus proches de 3 clients contrastés, sur données log + standardisées
+		- client 56 : plus grosse dépense en épicerie et en entretien
+		- client 40 : plus grosse dépense en frais
+		- client 113 : plus gros client, atypique, énorme acheteur de surgelés
+
+Les 3 mesures
+	- euclidienne (L2) = distance en ligne droite, tient compte du volume et de la composition
+	- Manhattan (L1) = somme des écarts, moins sensible à un très grand écart
+	- cosinus = compare la direction, donc le profil d'achat, sans l'ampleur des écarts
+
+Ce qu'on observe (en bleu = voisins trouvés par les 3 mesures)
+	- clients 56 et 40 : 3 voisins communs sur 5, client 113 : 4 sur 5
+	- sur les 120 clients, voisins communs avec L2 : Manhattan 78 %, cosinus 65 %
+	--> le cosinus diffère plus, car il ne regarde pas la même chose
+	- le 113 a des voisins, mais éloignés : pas de vrai client jumeau
+
+Mesure retenue : euclidienne
+	- prend en compte le volume et la composition du panier
+	- c'est la géométrie utilisée ensuite par l'ACP, K-means et Ward
+	--> on reste cohérent sur toute l'analyse
+
+La préparation change les voisins
+	- client 40 : aucun voisin commun entre données brutes et préparées
+	- brut : on trouve surtout d'autres très gros acheteurs de frais
+	- préparé : on trouve des clients qui achètent de la même façon
+	--> confirme l'intérêt du log + standardisation
+
+Transition
+	--> on sait comparer les clients deux à deux, on veut maintenant voir toute la clientèle sur un graphique : l'ACP
+
+
+-------------------------------------------------------------------------------------------------------------
+Diapo 3 : La clientèle en deux dimensions, l'ACP
+
+Objectif
+	- chaque client est décrit par 6 catégories, donc 6 dimensions : impossible à dessiner
+	- ACP = résumer ces 6 dimensions en 2 axes, en perdant le moins d'information possible
+	- 72,3 % de la variance conservée : PC1 44,9 % et PC2 27,4 %
+
+Les axes
+	- PC1, horizontal = épicerie, laitier, entretien (corrélations de 0,90 à 0,93)
+		- à droite : en achète plus que la moyenne, à gauche : moins
+	- PC2, vertical = épicerie fine, surgelés, frais (corrélations de 0,69 à 0,76)
+		- en haut : en achète plus que la moyenne, en bas : moins
+
+Les points (1 point = 1 client)
+	- position = sa note sur chaque axe, calculée à partir de ses 6 dépenses préparées
+	- centre = client moyen, plus on s'éloigne, plus le profil est marqué
+	- ce n'est pas un montant en euros
+
+Les flèches (1 flèche = 1 catégorie)
+	- direction = où se trouvent les clients qui en achètent beaucoup
+	- flèches proches = catégories souvent achetées ensemble
+	- cercle pointillé = corrélation de 1, le maximum pour une flèche
+	--> on retrouve les deux blocs vus dans les corrélations
+
+Lecture du nuage
+	- en haut à droite : achète beaucoup de tout
+	- en bas à gauche : petits acheteurs
+	- en haut à gauche : profil frais / restauration
+	- en bas à droite : profil épicerie / commerce
+	- exemple : le client 40, fort en frais et surgelés, faible en épicerie
+	- pas de groupes nettement séparés, les clients forment un continuum
+
+Sans préparation : 81,8 %, mais trompeur
+	- PC1 ne décrit presque que les frais, la catégorie aux plus gros montants
+	--> l'axe montre une échelle, pas un comportement d'achat
+
+Transition
+	--> le graphique aide à voir, mais ne crée pas les groupes : on les calcule sur les 6 dimensions avec K-means et la CAH
+
+-------------------------------------------------------------------------------------------------------------
+Diapo 4 : Construire les groupes, K-means et CAH
+
+Objectif
+	- créer automatiquement des groupes de clients, sur les 6 dimensions log + standardisées
+	- 2 algorithmes différents, pour vérifier qu'ils racontent la même chose
+
+K-means = des centres que l'on déplace
+	- principe : on place K centres, chaque client rejoint le plus proche, on recalcule les centres, on recommence
+	- K = 3 : compromis entre stabilité et utilité, au-delà les groupes deviennent moins stables
+	- initialisation = position de départ des centres
+		- le résultat dépend de ce départ : mal placés, les centres peuvent rester bloqués sur un découpage moins bon
+		- un seul lancement ne trouve la meilleure solution qu'environ 1 fois sur 5
+		--> on lance 50 fois avec des départs différents et on garde les groupes les plus compacts (inertie la plus faible)
+	- log + standardisation : sinon le client 113 se retrouve seul dans son groupe
+
+CAH = des fusions successives
+	- principe : 1 groupe par client au départ, puis on fusionne les deux groupes les plus proches, étape par étape
+	- liaison = la règle qui définit quels groupes sont « les plus proches »
+	- Ward (retenue) = fusionne les deux groupes qui font le moins augmenter l'inertie
+		- inertie = dispersion des clients autour du centre de leur groupe
+		--> groupes compacts et de taille exploitable
+	- différence avec les autres : elles regardent seulement des distances entre clients
+		- simple = les deux clients les plus proches
+		- complète = les deux clients les plus éloignés
+		- moyenne = moyenne de toutes les distances
+		--> simple et moyenne donnent un groupe géant de plus de 115 clients
+	- distance euclidienne : cohérente avec K-means
+	- coupure de l'arbre à 3 groupes
+
+Résultat : les 3 mêmes profils (K-means / CAH)
+	- épicerie / commerce : 34 / 28
+	- frais / restauration : 53 / 58
+	- gros clients polyvalents : 33 / 34
+	- 90 % des clients (108 sur 120) sont dans le même groupe avec les deux méthodes
+	- les 12 clients cerclés sont classés autrement : ils sont à la frontière entre deux profils
+
+Transition
+	--> les deux méthodes sont d'accord, laquelle recommander à l'entreprise ?
+
+-------------------------------------------------------------------------------------------------------------
+Diapo 5 : Méthode recommandée, K-means avec 3 groupes
+
+Objectif
+	- les deux méthodes trouvent les mêmes profils : laquelle recommander à l'entreprise ?
+	- on les compare sur 6 critères
+
+Les critères (K-means / CAH)
+	- silhouette moyenne (0,25 / 0,22)
+		- définition : compare, pour chaque client, sa distance à son groupe et sa distance au groupe voisin le plus proche
+		- lecture : 1 = très bien placé, 0 = à la frontière, négatif = plus proche d'un autre groupe
+		--> K-means un peu meilleur, mais faible dans les deux cas
+	- clients mal placés (3 / 12)
+		- définition : clients à silhouette négative, en moyenne plus proches des clients d'un autre groupe que du leur
+		- ce n'est pas une erreur : K-means regarde la distance au centre, la silhouette la distance aux autres clients
+		- ce sont des clients à la frontière entre deux groupes
+		- la CAH en a plus, car elle ne revient jamais sur une fusion
+	- stabilité, ARI (0,68 / 0,55)
+		- définition de l'ARI : mesure si deux découpages se ressemblent, 1 = identiques, 0 = hasard
+		- test : on retire des clients au hasard 200 fois, on refait les groupes et on compare à ceux d'origine
+		--> les groupes K-means se reforment mieux
+	- robustesse, sans les 9 atypiques (0,97 / 0,71)
+		- définition : on enlève les 9 clients isolés par DBSCAN et on regarde si les 111 autres gardent leur groupe
+		--> K-means ne dépend presque pas des clients extrêmes
+	- classer un nouveau client
+		- K-means : on le prépare pareil, puis on lui donne le groupe du centre le plus proche
+		- CAH : pas de règle directe
+	- choisir le nombre de groupes
+		- K-means : à fixer soi-même avant
+		- CAH : se lit sur l'arbre --> seul critère à son avantage
+
+Recommandation
+	--> K-means pour segmenter, la CAH pour contrôler
+	- les deux classent 90 % des clients pareil : cela renforce la confiance dans les 3 profils
+
+Limites
+	- structure faible : les clients forment un continuum, les groupes sont un découpage utile
+	- pas de vérité de référence : nos noms de groupes sont des hypothèses
+	- peu de données : 120 clients, 6 montants annuels, ni marge ni fréquence d'achat
+	- une autre préparation donnerait d'autres groupes
+
+Transition
+	--> on a nos 3 groupes : qui sont ces clients et quelles offres leur proposer ?
+
+-------------------------------------------------------------------------------------------------------------
+Diapo 6 : Trois profils, trois offres
+
+Comment lire les barres
+	- dépense médiane du groupe, comparée au client médian de l'entreprise
+	- 100 = comme le client médian, 200 = deux fois plus, 50 = deux fois moins
+	- médiane et non moyenne : pour ne pas être tiré par quelques très gros clients
+
+Épicerie / commerce (34 clients, 26,4 % du CA)
+	- achète beaucoup d'entretien (282), de laitier (177) et d'épicerie (167), très peu de frais (33)
+	- hypothèse : des commerces qui revendent en rayon
+	--> contrat de réassort : livraison planifiée et remise sur volume
+
+Frais / restauration (53 clients, 28,5 % du CA)
+	- groupe le plus nombreux, au-dessus du client médian seulement en surgelés (151) et en frais (129)
+	- hypothèse : des restaurants, hôtels ou cafés, souvent de taille modeste
+	--> offre « fraîcheur » : livraisons fréquentes et prix garantis par saison
+
+Gros clients polyvalents (33 clients, 45,1 % du CA)
+	- au-dessus du client médian dans les 6 catégories (139 à 255)
+	- ce qui les distingue : combien ils achètent, pas ce qu'ils achètent
+	- 27,5 % des clients mais presque la moitié du CA : priorité, ne pas les perdre
+	--> programme grands comptes : commercial dédié, contrat annuel, remise sur le montant total
+
+Point d'attention sur les clients frontières et les clients atypiques
+	- frontières (18) : silhouette < 0,05 ou classés différemment par K-means et la CAH
+		- profil entre deux groupes --> offre du groupe le plus proche, puis ajustement
+	- atypiques (9) : isolés par DBSCAN, trop peu de clients leur ressemblent
+		- trop différents pour une offre standard --> suivi individuel
+
+Conclusion
+	- passer d'une même offre pour tous à 3 offres adaptées
+	- tester chaque offre sur une partie du groupe avant de la généraliser
+	- refaire la segmentation chaque année
+	--> merci pour votre attention, nous sommes prêts pour vos questions
+
+
+
+
+
+
+
+
+
